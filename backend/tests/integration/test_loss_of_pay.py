@@ -62,7 +62,8 @@ async def test_days_past_the_balance_are_loss_of_pay(pg_session_factory: Factory
         second, _ = await submit(db, org, emp, leave_body(casual, later, later))
         await db.commit()
         assert (first.lop_days, second.lop_days) == (D(2), D(1))
-        summary = await build_summary(db, org, emp, None)
+        # The leave year the requests fall in: near year end that is next year's.
+        summary = await build_summary(db, org, emp, mon.year)
         assert summary.balances[0].available == D(0) and summary.lop_days == D(3)
 
 

@@ -22,7 +22,7 @@ from httpx import AsyncClient
 from app.services.file_storage import FileStorage
 from tests.integration.appraisal_review_support import BASE, started
 from tests.integration.hr_support import configure_hr_storage
-from tests.integration.leave_support import Factory, as_user
+from tests.integration.leave_support import Factory, as_user, report_to
 
 pytestmark = pytest.mark.integration
 
@@ -87,7 +87,8 @@ async def test_the_growth_conversation_and_next_periods_goals(
     no = await client.post(reject_url, json={}, headers=emp)
     assert no.status_code == 409
     # Only the primary manager rejects: not HR, not the manager's own manager.
-    boss = as_user(m.people["boss"], m.org)
+    await report_to(pg_session_factory, m.org, m.people["mgr"], m.people["stranger"])
+    boss = as_user(m.people["stranger"], m.org)
     for other in (hr, boss):
         refused_other = await client.post(reject_url, json={}, headers=other)
         assert refused_other.status_code in (404, 409), refused_other.text
