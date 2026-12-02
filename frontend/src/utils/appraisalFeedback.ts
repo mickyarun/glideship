@@ -16,6 +16,9 @@
 
 import type { Cadence } from '@/types/appraisalFeedback'
 
+/** The most a manager may write in each feedback note; matches the backend. */
+export const FEEDBACK_NOTE_MAX = 2000
+
 /** "October" for a month, "Q4 2026" for a quarter, from an ISO first day. */
 export function feedbackPeriod(start: string, cadence: Cadence): string {
   const [year, month] = start.split('-').map(Number)

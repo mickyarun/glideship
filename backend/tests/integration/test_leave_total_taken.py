@@ -16,7 +16,7 @@
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import date, timedelta
 from decimal import Decimal
 
 import pytest
@@ -55,7 +55,9 @@ async def test_card_totals_every_type_and_lists_a_retired_one_with_days(
         await db.commit()
         retired_id = retired.id
     mon = future_monday()
-    year_start = mon.replace(month=1, day=5)
+    # The approvals card counts this leave year, so the taken days fall in it,
+    # even near year end when ``mon`` is already in January.
+    year_start = date.today().replace(month=1, day=5)
     await add_request(
         pg_session_factory,
         org,

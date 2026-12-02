@@ -30,8 +30,8 @@
       <AppPanel title="Your notes" :note="item.content_hidden ? '' : 'About 5 minutes. Short is fine. These don\'t set a rating; they help them steer.'">
         <p v-if="item.content_hidden" class="notes__muted">Not sent yet. You'll read it once {{ item.manager_name || 'the manager' }} sends it.</p>
         <template v-else>
-          <v-textarea v-model="keep" label="Keep doing" rows="3" auto-grow maxlength="500" :readonly="!item.can_edit" />
-          <v-textarea v-model="tryNext" label="Try next" rows="3" auto-grow maxlength="500" :readonly="!item.can_edit" />
+          <v-textarea v-model="keep" label="Keep doing" rows="3" auto-grow :maxlength="FEEDBACK_NOTE_MAX" counter :readonly="!item.can_edit" />
+          <v-textarea v-model="tryNext" label="Try next" rows="3" auto-grow :maxlength="FEEDBACK_NOTE_MAX" counter :readonly="!item.can_edit" />
           <div v-if="item.can_edit" class="notes__foot">
             <span class="notes__muted">{{ SAVE_WORDS[state] }}</span>
             <v-btn color="primary" :disabled="Boolean(item.sent_at) || !keep.trim() || !tryNext.trim()" :loading="sending" @click="send">
@@ -55,7 +55,7 @@ import NotesCheckInSummary from '@/components/appraisals/NotesCheckInSummary.vue
 import { SAVE_WORDS, useAutosave } from '@/composables/useAutosave'
 import { useCheckInsStore } from '@/stores/checkIns'
 import { useManagerFeedbackStore } from '@/stores/managerFeedback'
-import { feedbackPeriod } from '@/utils/appraisalFeedback'
+import { FEEDBACK_NOTE_MAX, feedbackPeriod } from '@/utils/appraisalFeedback'
 import { firstName } from '@/utils/appraisalReview'
 import { dueLine, todayIso } from '@/utils/appraisalTodoWords'
 

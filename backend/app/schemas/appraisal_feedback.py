@@ -30,11 +30,15 @@ class GoalCheckIn(BaseModel):
     note: str = Field("", max_length=300)
 
 
+# The most a manager may write in each feedback note ("keep doing", "try next").
+FEEDBACK_NOTE_MAX = 2000
+
+
 class FeedbackBody(BaseModel):
     """What the manager writes: one line to keep doing, one to try next."""
 
-    keep: str = Field("", max_length=500)
-    try_next: str = Field("", max_length=500)
+    keep: str = Field("", max_length=FEEDBACK_NOTE_MAX)
+    try_next: str = Field("", max_length=FEEDBACK_NOTE_MAX)
     # The full set of statuses; left out (null), the saved ones are kept.
     goals: list[GoalCheckIn] | None = Field(None, max_length=10)
 
