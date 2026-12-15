@@ -154,7 +154,7 @@ def leave_body(type_id: uuid.UUID, start: date, end: date, **kw: object) -> Leav
     kw.setdefault("accept_lop", True)
     return LeaveRequestCreate(
         kind=LeaveKind.LEAVE, leave_type_id=type_id, start_date=start, end_date=end, **kw
-    )  # type: ignore[arg-type]
+    )
 
 
 def as_user(user: uuid.UUID, org: uuid.UUID) -> dict[str, str]:

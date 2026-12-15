@@ -83,6 +83,23 @@ def should_open(
     )
 
 
+def should_close(
+    cycle: AppraisalCycle, check_in: AppraisalCheckIn, newer_opened: bool, today: date
+) -> bool:
+    """Whether an open check-in closes on this tick (pure).
+
+    It closes with its cycle, once the self-review is due (the last one),
+    or once a newer one has opened and its own due date has passed. A
+    check-in that opened late gets a fresh window, so the next month
+    opening mustn't cut that window short.
+    """
+    if cycle.status is CycleStatus.CLOSED:
+        return True
+    if check_in.period_end == cycle.period_end and today >= cycle.self_due:
+        return True
+    return newer_opened and (check_in.due_on is None or today > check_in.due_on)
+
+
 async def close_check_in(db: AsyncSession, check_in: AppraisalCheckIn, now: datetime) -> None:
     """Close a check-in; one with nothing added is marked missed."""
     repo = AppraisalCheckInRepository(db, org_id=check_in.org_id)

@@ -126,7 +126,7 @@ async def test_manager_reads_but_never_writes_and_others_get_nothing(
     assert {row["person_name"] for row in team} == {"Priya", "Meena"}
 
 
-async def test_check_in_closes_when_the_next_opens(
+async def test_a_past_due_check_in_closes_when_the_next_opens(
     client: AsyncClient, pg_session_factory: Factory, hr_key: FileStorage
 ) -> None:
     m = await october(client, pg_session_factory)

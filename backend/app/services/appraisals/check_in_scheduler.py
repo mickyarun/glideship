@@ -20,8 +20,9 @@ policy) after a check-in period ends, each enrolled person gets the
 check-in for it. Only the latest ended period opens: someone enrolled
 late isn't handed months that already passed, marked missed. Open
 check-ins have their fact list refreshed once a day. A check-in closes
-when its successor opens, the last one in a cycle on the self-review due
-date, and all of them when HR closes the cycle; one closed with nothing
+once its successor has opened and its own due date has passed, the last
+one in a cycle on the self-review due date, and all of them when HR
+closes the cycle; one closed with nothing
 added is marked missed, which is shown and never held against anyone.
 Manager feedback items open on the same tick (:mod:`.feedback_open`).
 """
@@ -37,7 +38,6 @@ from app.database import AsyncSessionLocal
 from app.models.appraisal import Appraisal
 from app.models.appraisal_check_in import AppraisalCheckIn
 from app.models.appraisal_cycle import AppraisalCycle
-from app.models.appraisal_enums import CycleStatus
 from app.models.appraisal_role_template import AppraisalRoleTemplate
 from app.models.employee_profile import EmployeeProfile
 from app.models.policy_holiday import HolidayKind
@@ -56,6 +56,7 @@ from app.services.appraisals.check_in_lifecycle import (
     Tick,
     close_check_in,
     latest_ended,
+    should_close,
     should_open,
 )
 from app.services.appraisals.due_dates import check_in_due
@@ -93,13 +94,11 @@ async def _person_pass(
         mine[latest[0]] = await create_check_in(
             db, appraisal, profile, template, latest, loose, tick.zone, tick.now, due_on
         )
-    running = cycle.status is not CycleStatus.CLOSED
     for start, check_in in sorted(mine.items()):
         if check_in.closed_at is not None:
             continue
-        superseded = latest is not None and start < latest[0] and latest[0] in mine
-        last_done = check_in.period_end == cycle.period_end and tick.today >= cycle.self_due
-        if not running or superseded or last_done:
+        newer_opened = latest is not None and start < latest[0] and latest[0] in mine
+        if should_close(cycle, check_in, newer_opened, tick.today):
             await close_check_in(db, check_in, tick.now)
         elif tick.now - check_in.facts_at >= REFRESH_EVERY:
             await refresh_check_in(db, check_in, profile, template, loose, tick.zone, tick.now)
