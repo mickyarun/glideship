@@ -22,7 +22,7 @@ from datetime import UTC, date, datetime
 
 from httpx import AsyncClient
 
-from app.models.board import BoardVisibility
+from app.models.board_enums import BoardVisibility
 from app.repositories.appraisal_cycle import orgs_with_running_cycles
 from app.services.appraisals.check_in_scheduler import org_pass
 from tests.integration.appraisal_support import done_card
@@ -57,10 +57,13 @@ async def run_tick(factory: Factory, org: uuid.UUID, now: datetime) -> None:
         await db.commit()
 
 
-async def october(client: AsyncClient, factory: Factory, *, ai: bool = False) -> Month:
+async def october(
+    client: AsyncClient, factory: Factory, *, ai: bool = False, first_tick: datetime = NOV_2
+) -> Month:
     """An org with HR, a manager and two reports, one with October work and leave.
 
-    Opens a Q4 2026 cycle and runs the tick on the first working day after October.
+    Opens a Q4 2026 cycle and runs the tick at ``first_tick``: by default the
+    first working day after October, or later for a cycle opened late.
     """
     org, ids, _ = await setup_org(factory, "Hr", "Ravi", "Priya", "Meena", "Sam")
     p = dict(zip(("hr", "mgr", "emp", "quiet", "stranger"), ids, strict=True))
@@ -84,7 +87,7 @@ async def october(client: AsyncClient, factory: Factory, *, ai: bool = False) ->
         f"/api/v1/appraisals/cycles/{cycle.json()['id']}/activate", headers=hr
     )
     assert activated.status_code == 200, activated.text
-    await run_tick(factory, org, NOV_2)
+    await run_tick(factory, org, first_tick)
     return Month(org, p, counted)
 
 

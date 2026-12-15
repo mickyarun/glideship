@@ -45,7 +45,7 @@ def configure_hr_storage(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Fil
     monkeypatch.setattr(settings.hr_crypto, "hr_encryption_keys", SecretStr(f"test:{TEST_KEY}"))
     hr_crypto._configured_keyring.cache_clear()
     storage = FileStorage()
-    storage.local_dir = tmp_path
+    storage.local_dir = str(tmp_path)
     monkeypatch.setattr(documents, "get_file_storage", lambda: storage)
     monkeypatch.setattr(hr_key_rotation, "get_file_storage", lambda: storage)
     monkeypatch.setattr(record_alerts, "spawn", lambda job: job.close())

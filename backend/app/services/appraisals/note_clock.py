@@ -16,12 +16,13 @@
 
 A note is due ``feedback_due_days`` working days (on the manager's
 calendar) after the check-in it answers is sent. If that check-in closes
-unsent (the next one opens), the clock starts from the close instead, so
-no note waits undated for ever. Sending a check-in starts the clock at
-once (:func:`start_on_send`); each tick dates every note still waiting
-(:func:`date_waiting_notes`), which also catches a send that crossed the
-tick opening the note. A clock never starts before its note opened, so
-nobody is handed a note that is already late.
+unsent (the next one has opened and its due date has passed), the clock
+starts from the close instead, so no note waits undated for ever.
+Sending a check-in starts the clock at once (:func:`start_on_send`);
+each tick dates every note still waiting (:func:`date_waiting_notes`),
+which also catches a send that crossed the tick opening the note. A
+clock never starts before its note opened, so nobody is handed a note
+that is already late.
 """
 
 from datetime import date, tzinfo
