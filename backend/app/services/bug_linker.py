@@ -70,6 +70,13 @@ AUTO_LINK_THRESHOLD = 0.40
 AUTO_LINK_FEATURE_THRESHOLD = 0.35
 
 
+def bug_embedding_text(bug: Bug) -> str:
+    """The text a bug is embedded from: its title, then its description."""
+    if bug.description:
+        return f"{bug.title} {bug.description}"
+    return bug.title
+
+
 async def embed_and_link_bug(
     db: AsyncSession,
     org_id: uuid.UUID,
@@ -92,12 +99,8 @@ async def embed_and_link_bug(
     narrow the return type with ``isinstance`` — the slack intake
     path does this because it only ever speaks the BUD shape.
     """
-    text = bug.title
-    if bug.description:
-        text = f"{text} {bug.description}"
-
     try:
-        vector = await embedding_service.embed(text)
+        vector = await embedding_service.embed(bug_embedding_text(bug))
     except Exception:
         logger.warning("bug_embedding_failed", bug_id=str(bug.id), exc_info=True)
         return None
