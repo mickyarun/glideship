@@ -20,8 +20,8 @@ BUD vector search over the whole org picks the wrong BUD about two times
 in three, because almost every BUD sits within the 0.40 cutoff.
 
 Only released BUDs (UAT, prod, closed) count. A BUD still in development
-or testing has not shipped anything a user could hit, and pinning a prod
-bug on it would trip that BUD's open-bug gate.
+or testing has not shipped anything a user could hit. The testing gate
+counts only testing bugs, so a prod bug here never blocks a retest.
 """
 
 from __future__ import annotations
