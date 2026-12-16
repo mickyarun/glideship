@@ -202,3 +202,20 @@ async def test_a_failed_embedding_is_reported_and_skipped(
 
     assert [(r.bug_number, r.embed_failed) for r in rows] == [(1, True)]
     assert (await _stored(pg_session_factory, bug)).embedding is None
+
+
+async def test_a_failed_embedding_still_shows_the_bud_it_links(
+    pg_session_factory: Factory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    org = await new_org(pg_session_factory)
+    await new_bud(pg_session_factory, org, 6, status=BUDStatus.CLOSED)
+    feature = await new_feature(
+        pg_session_factory, org, "Billing", source="bud", source_ref="BUD-006"
+    )
+    await _bug(pg_session_factory, org, 1, bug_type=BugType.PRODUCTION, feature_id=feature)
+    _embed_as(monkeypatch, RuntimeError("model down"))
+
+    async with pg_session_factory() as db:
+        rows = await backfill_org(db, org, apply=False)
+
+    assert [(r.embed_failed, r.bud_number) for r in rows] == [(True, 6)]

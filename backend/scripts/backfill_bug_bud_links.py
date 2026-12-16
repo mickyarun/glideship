@@ -36,13 +36,12 @@ from app.services.bug_link_backfill import BackfillRow, backfill_org
 
 
 def _format_row(row: BackfillRow) -> str:
-    if row.embed_failed:
-        action = "embedding FAILED"
-    else:
-        parts = ["embed"] if row.embedded else []
-        if row.bud_number is not None:
-            parts.append(f"-> BUD-{row.bud_number:03d}")
-        action = ", ".join(parts)
+    parts = ["embedding FAILED"] if row.embed_failed else []
+    if row.embedded:
+        parts.append("embed")
+    if row.bud_number is not None:
+        parts.append(f"-> BUD-{row.bud_number:03d}")
+    action = ", ".join(parts)
     return f"  BUG-{row.bug_number:<5} {row.bug_type:<10} {row.title[:60]:<60}  {action}"
 
 
@@ -74,7 +73,7 @@ async def _main(*, apply: bool, org: uuid.UUID | None) -> None:
     print(f"  Embedded:          {totals['embedded']}")
     print(f"  Linked to a BUD:   {totals['linked']}")
     if totals["failed"]:
-        print(f"  Embedding failed:  {totals['failed']} (left as they were)")
+        print(f"  Embedding failed:  {totals['failed']} (no embedding; a BUD may still be set)")
     if not apply:
         print("\nDry run. Nothing was written. Re-run with --apply to write.")
 

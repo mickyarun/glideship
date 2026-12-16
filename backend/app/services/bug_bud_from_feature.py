@@ -33,7 +33,7 @@ import structlog
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.bud import BUDDocument, BUDStatus
-from app.models.bug import Bug
+from app.models.bug import Bug, BugType
 from app.models.feature import Feature
 from app.repositories.feature import FeatureRepository
 from app.repositories.feature_buds import FeatureBudRepository
@@ -89,3 +89,38 @@ async def link_bud_from_feature(
         bud_number=bud.bud_number,
     )
     return bud
+
+
+async def relink_bud_after_feature_change(
+    db: AsyncSession,
+    org_id: uuid.UUID,
+    bug: Bug,
+    old_feature_id: uuid.UUID | None,
+) -> None:
+    """Move a production bug's BUD along when its feature is changed.
+
+    A BUD that came from the old feature (it authored or touched it) is
+    dropped and the new feature's released BUD takes its place. A BUD
+    set by hand that has nothing to do with the old feature is kept.
+    The caller flushes.
+    """
+    if bug.bug_type != BugType.PRODUCTION:
+        return
+    if bug.bud_id is not None and await _came_from(db, org_id, bug.bud_id, old_feature_id):
+        bug.bud_id = None
+    vector = [float(x) for x in bug.embedding] if bug.embedding is not None else None
+    await link_bud_from_feature(db, org_id, bug, vector)
+
+
+async def _came_from(
+    db: AsyncSession, org_id: uuid.UUID, bud_id: uuid.UUID, feature_id: uuid.UUID | None
+) -> bool:
+    """Whether ``bud_id`` authored or touched ``feature_id``."""
+    if feature_id is None:
+        return False
+    feature = await FeatureRepository(db, org_id=org_id).get_by_id(feature_id)
+    if feature is None:
+        return False
+    return await FeatureBudRepository(db, org_id=org_id).is_behind_feature(
+        bud_id, feature_id, own_bud_number=own_bud_number(feature)
+    )

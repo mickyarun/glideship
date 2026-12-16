@@ -151,3 +151,36 @@ async def test_a_bud_set_by_hand_is_kept(
 
     assert stored.bud_id == chosen
     assert stored.embedding is not None
+
+
+async def test_a_bug_filed_on_a_bud_gets_no_guessed_feature(
+    pg_session_factory: Factory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    org = await new_org(pg_session_factory)
+    await new_feature(pg_session_factory, org, "Checkout", embedding=ANCHOR)
+    chosen = await new_bud(pg_session_factory, org, 8, status=BUDStatus.UAT)
+    embed_as(monkeypatch, FEATURE_BELOW)
+
+    match, stored = await link(pg_session_factory, org, bug_type=BugType.PRODUCTION, bud_id=chosen)
+
+    assert match is None
+    assert stored.feature_id is None
+    assert stored.bud_id == chosen
+
+
+async def test_a_model_failure_still_links_the_features_bud(
+    pg_session_factory: Factory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    org = await new_org(pg_session_factory)
+    bud = await new_bud(pg_session_factory, org, 7, status=BUDStatus.CLOSED)
+    feature = await new_feature(
+        pg_session_factory, org, "Checkout", source="bud", source_ref="BUD-007"
+    )
+    embed_as(monkeypatch, RuntimeError("model down"))
+
+    _, stored = await link(
+        pg_session_factory, org, bug_type=BugType.PRODUCTION, feature_id=feature
+    )
+
+    assert stored.bud_id == bud
+    assert stored.embedding is None

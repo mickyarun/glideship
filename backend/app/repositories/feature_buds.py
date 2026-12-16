@@ -56,11 +56,7 @@ class FeatureBudRepository(BaseRepository[BUDDocument]):
         embedding sort last. Ties, and calls without a vector, go to the
         newest BUD.
         """
-        linked = select(BUDFeatureLink.bud_id).where(BUDFeatureLink.feature_id == feature_id)
-        belongs: ColumnElement[bool] = BUDDocument.id.in_(linked)
-        if own_bud_number is not None:
-            belongs = or_(belongs, BUDDocument.bud_number == own_bud_number)
-
+        belongs = _behind(feature_id, own_bud_number)
         stmt = self._scoped(select(BUDDocument).where(belongs, BUDDocument.status.in_(statuses)))
         if vector is not None:
             distance = BUDDocument.embedding.cosine_distance(vector)
@@ -69,3 +65,28 @@ class FeatureBudRepository(BaseRepository[BUDDocument]):
 
         result = await self._db.execute(stmt)
         return result.scalar_one_or_none()
+
+    async def is_behind_feature(
+        self,
+        bud_id: uuid.UUID,
+        feature_id: uuid.UUID,
+        *,
+        own_bud_number: int | None = None,
+    ) -> bool:
+        """Whether ``bud_id`` authored or touched ``feature_id``, in any status."""
+        stmt = self._scoped(
+            select(BUDDocument.id).where(
+                BUDDocument.id == bud_id, _behind(feature_id, own_bud_number)
+            )
+        )
+        result = await self._db.execute(stmt)
+        return result.scalar_one_or_none() is not None
+
+
+def _behind(feature_id: uuid.UUID, own_bud_number: int | None) -> ColumnElement[bool]:
+    """BUDs linked to ``feature_id``, plus the BUD numbered ``own_bud_number``."""
+    linked = select(BUDFeatureLink.bud_id).where(BUDFeatureLink.feature_id == feature_id)
+    belongs: ColumnElement[bool] = BUDDocument.id.in_(linked)
+    if own_bud_number is not None:
+        belongs = or_(belongs, BUDDocument.bud_number == own_bud_number)
+    return belongs

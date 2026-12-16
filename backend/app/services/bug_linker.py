@@ -17,7 +17,7 @@
 Two surfaces, one entry point. The bug's ``bug_type`` decides which
 embedding pool the linker matches against:
 
-- ``bug_type == PRODUCTION`` → if there is no manual ``feature_id``,
+- ``bug_type == PRODUCTION`` → if the bug has no link at all,
   match against shipped :class:`app.models.feature.Feature` embeddings
   via :meth:`FeatureReadRepository.semantic_search`. Then, if the bug has
   a feature but no ``bud_id``, take the released BUD behind that feature
@@ -103,13 +103,18 @@ async def embed_and_link_bug(
         vector = await embedding_service.embed(bug_embedding_text(bug))
     except Exception:
         logger.warning("bug_embedding_failed", bug_id=str(bug.id), exc_info=True)
+        # The feature's BUD needs no vector, so a model failure still links it.
+        if bug.bug_type == BugType.PRODUCTION:
+            await link_bud_from_feature(db, org_id, bug, None)
         return None
 
     bug.embedding = vector
 
     if bug.bug_type == BugType.PRODUCTION:
         feature = None
-        if bug.feature_id is None:
+        # Guess a feature only for a bug with no link at all. A bug filed
+        # against a BUD by hand must not pick up some other BUD's feature.
+        if bug.feature_id is None and bug.bud_id is None:
             feature = await _link_to_feature(db, org_id, bug, vector)
         # The BUD comes from the feature's own links, never from an
         # org-wide nearest-BUD search: that search matches the wrong BUD
