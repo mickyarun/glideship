@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import asyncio
 import uuid
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -151,13 +152,19 @@ async def test_too_many_moves_in_a_window_get_429_with_retry_after(
 
     monkeypatch.setattr(fixed_window, "get_redis", _redis)
     monkeypatch.setattr(settings.boards, "move_board_limit", 2)
+    # Stop the clock halfway through a window. On a real clock the three
+    # moves can fall either side of a window edge, and the third one then
+    # starts a fresh count and gets through.
+    window = settings.boards.move_board_window_seconds
+    now = 1_000_000 * window + window // 2
+    monkeypatch.setattr(fixed_window, "time", SimpleNamespace(time=lambda: float(now)))
     two = await two_boards(client, pg_session_factory)
     cards = [await make_card(client, two.pm, two.src, f"C{n}") for n in range(3)]
     for card in cards[:2]:
         ok(await move_board(client, two.pm, two.src, card, two.dst))
     limited = await move_board(client, two.pm, two.src, cards[2], two.dst)
     assert limited.status_code == 429
-    assert 1 <= int(limited.headers["Retry-After"]) <= settings.boards.move_board_window_seconds
+    assert int(limited.headers["Retry-After"]) == window - window // 2
     url = f"{BOARDS}/{two.src}/cards/{cards[2]['number']}"
     still = ok(await client.get(url, headers=two.pm.headers))
     assert still["board_key"] == two.src
