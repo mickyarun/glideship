@@ -14,7 +14,6 @@
 
 """Bug CRUD endpoints — create, list, board, get, update."""
 
-import asyncio
 import uuid
 from datetime import UTC, datetime
 
@@ -29,7 +28,6 @@ from app.core.deps import (
     get_user_permissions,
     require_permissions,
 )
-from app.database import AsyncSessionLocal
 from app.models.bug import Bug, BugStatus, BugType
 from app.models.user import User
 from app.repositories.bud import BUDRepository
@@ -45,7 +43,6 @@ from app.schemas.bug import (
 )
 from app.services.bug_linker import embed_and_link_bug
 from app.services.bug_testing_gate import check_bug_threshold
-from app.services.embedding_service import embedding_service
 from app.services.org_members import assert_new_assignee_in_org
 from app.services.sp_qa import award_qa_sp_on_bug_status
 
@@ -116,28 +113,24 @@ async def create_bug(
     bug = await bug_repo.create(bug)
 
     # Embed + auto-link inline so the response includes the resolved link.
-    # ~100 ms embed + 1 hnsw / pgvector lookup. The linker dispatches by
-    # ``bug.bug_type``; see app/services/bug_linker.py.
-    if bud_uuid is None and feature_uuid is None:
-        try:
-            await embed_and_link_bug(db, current_user.org_id, bug)
-            # Always flush + refresh — the linker mutates bug.embedding
-            # (and possibly bug.bud_id / bug.feature_id / bug.bug_type),
-            # which expires other ORM attributes. Without refresh,
-            # accessing bug.updated_at in _bug_to_read trips MissingGreenlet.
-            await db.flush()
-            await db.refresh(bug)
-        except Exception:
-            logger.warning(
-                "bug_embed_link_failed_inline",
-                bug_id=str(bug.id),
-                exc_info=True,
-            )
-    else:
-        # One of the two links was provided manually — generate the
-        # embedding in the background so future similarity searches work,
-        # but don't block the response on it.
-        _schedule_embedding(bug.id, current_user.org_id)
+    # ~100 ms embed + a couple of pgvector lookups. Runs even when the
+    # caller set a link by hand: the linker fills only what is missing
+    # (a prod bug with a feature gets its BUD from that feature) and
+    # every bug gets the embedding later similarity searches need.
+    try:
+        await embed_and_link_bug(db, current_user.org_id, bug)
+        # Always flush + refresh — the linker mutates bug.embedding
+        # (and possibly bug.bud_id / bug.feature_id / bug.bug_type),
+        # which expires other ORM attributes. Without refresh,
+        # accessing bug.updated_at in _bug_to_read trips MissingGreenlet.
+        await db.flush()
+        await db.refresh(bug)
+    except Exception:
+        logger.warning(
+            "bug_embed_link_failed_inline",
+            bug_id=str(bug.id),
+            exc_info=True,
+        )
 
     # If the bug ended up against a BUD in testing, check whether the
     # open-bug count now exceeds the org's rejection threshold; that
@@ -323,9 +316,6 @@ async def update_bug(
 # ── Helpers ──────────────────────────────────────────────────────────
 
 
-_background_tasks: set[asyncio.Task[None]] = set()
-
-
 async def _ensure_links_in_org(
     db: AsyncSession,
     org_id: uuid.UUID,
@@ -371,30 +361,3 @@ async def _decide_bug_type(
         if linked and linked.status in ("uat", "prod", "closed"):
             return BugType.PRODUCTION.value
     return BugType.TESTING.value
-
-
-def _schedule_embedding(bug_id: uuid.UUID, org_id: uuid.UUID) -> None:
-    """Fire-and-forget: generate the embedding only (link already set)."""
-    task = asyncio.create_task(
-        _bg_embed(bug_id, org_id),
-        name=f"bug_embed_{bug_id}",
-    )
-    _background_tasks.add(task)
-    task.add_done_callback(_background_tasks.discard)
-
-
-async def _bg_embed(bug_id: uuid.UUID, org_id: uuid.UUID) -> None:
-    """Background: generate embedding for a bug (no auto-link)."""
-    try:
-        async with AsyncSessionLocal() as db:
-            bug_repo = BugRepository(db, org_id=org_id)
-            bug = await bug_repo.get_by_id(bug_id)
-            if not bug:
-                return
-            text = bug.title
-            if bug.description:
-                text = f"{text} {bug.description}"
-            bug.embedding = await embedding_service.embed(text)
-            await db.commit()
-    except Exception:
-        logger.warning("bug_embed_failed", bug_id=str(bug_id), exc_info=True)

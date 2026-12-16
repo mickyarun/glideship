@@ -58,6 +58,7 @@ async def link(
     *,
     bug_type: BugType = BugType.TESTING,
     bud_id: uuid.UUID | None = None,
+    feature_id: uuid.UUID | None = None,
 ) -> tuple[object | None, Bug]:
     """File a bug in ``org``, run the linker, and return (match, bug as stored)."""
     reporter = await new_member(factory, org)
@@ -70,6 +71,7 @@ async def link(
             severity=BugSeverity.HIGH,
             bug_type=bug_type,
             bud_id=bud_id,
+            feature_id=feature_id,
             reporter_id=reporter,
         )
         db.add(bug)
