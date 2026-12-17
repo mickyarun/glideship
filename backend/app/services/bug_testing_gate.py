@@ -28,6 +28,7 @@ import structlog
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.bud import BUDDocument, BUDStatus
+from app.models.bug import BugType
 from app.repositories.bug import BugRepository
 from app.services.bud_timeline import record_event
 from app.services.event_bus import publish
@@ -41,7 +42,7 @@ async def check_bug_threshold(
     org_id: uuid.UUID,
     bud: BUDDocument,
 ) -> bool:
-    """Check if open bugs exceed the threshold; if so, reject to development.
+    """Check if open testing bugs exceed the threshold; if so, reject to development.
 
     Only fires when ``bud.status == TESTING``. Returns ``True`` if the
     BUD was rejected, ``False`` otherwise.
@@ -67,7 +68,9 @@ async def check_bug_threshold(
     threshold = get_bug_reject_threshold(org.config)
 
     bug_repo = BugRepository(db, org_id=org_id)
-    open_count = await bug_repo.count_open_for_bud(bud.id)
+    # Only QA's testing bugs count. Production bugs on a BUD (filed while
+    # it was in UAT or later) show on the BUD but never block a retest.
+    open_count = await bug_repo.count_open_for_bud(bud.id, bug_type=BugType.TESTING)
 
     if open_count < threshold:
         return False

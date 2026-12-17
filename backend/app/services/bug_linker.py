@@ -17,23 +17,26 @@
 Two surfaces, one entry point. The bug's ``bug_type`` decides which
 embedding pool the linker matches against:
 
-- ``bug_type == PRODUCTION`` (and no manual ``feature_id``) → match
-  against shipped :class:`app.models.feature.Feature` embeddings via
-  :meth:`FeatureReadRepository.semantic_search`. This is the /bugs
-  Kanban path: the user reports a prod bug and the AI links it to the
-  Feature it most likely belongs to.
+- ``bug_type == PRODUCTION`` → if the bug has no link at all,
+  match against shipped :class:`app.models.feature.Feature` embeddings
+  via :meth:`FeatureReadRepository.semantic_search`. Then, if the bug has
+  a feature but no ``bud_id``, take the released BUD behind that feature
+  (:mod:`app.services.bug_bud_from_feature`). This is the /bugs Kanban
+  path: the user reports a prod bug against a feature, and the BUD that
+  shipped the feature carries the bug.
 - otherwise (and no manual ``bud_id``) → match against
   :class:`app.models.bud.BUDDocument` embeddings. This is the legacy
   BUDBugsPanel + Slack-intake path for testing bugs.
 
-When the Feature path matches and the bug had no ``bud_id``, the linker
-also stamps ``bug_type = PRODUCTION`` — that's the source of truth for
-SP attribution and board placement downstream.
+When the Feature path matches, the linker also stamps
+``bug_type = PRODUCTION`` — that's the source of truth for SP
+attribution and board placement downstream.
 
 Callers:
 
 - Bug create endpoint (``app/api/v1/bugs.py``) — inline, awaited so the
-  response includes the resolved link.
+  response includes the resolved link. Runs for every new bug, manual
+  links or not, so each bug gets its embedding and any missing link.
 - Slack bug intake (``app/services/slack_bug_intake.py``) — testing-bug
   surface; only ever hits the BUD path because ``bug_type`` defaults to
   ``testing``.
@@ -49,6 +52,7 @@ from app.models.bug import Bug, BugType
 from app.models.feature import Feature
 from app.repositories.bud import BUDRepository
 from app.repositories.feature_reads import FeatureReadRepository
+from app.services.bug_bud_from_feature import link_bud_from_feature
 from app.services.embedding_service import embedding_service
 
 logger = structlog.get_logger(__name__)
@@ -66,6 +70,13 @@ AUTO_LINK_THRESHOLD = 0.40
 AUTO_LINK_FEATURE_THRESHOLD = 0.35
 
 
+def bug_embedding_text(bug: Bug) -> str:
+    """The text a bug is embedded from: its title, then its description."""
+    if bug.description:
+        return f"{bug.title} {bug.description}"
+    return bug.title
+
+
 async def embed_and_link_bug(
     db: AsyncSession,
     org_id: uuid.UUID,
@@ -80,30 +91,35 @@ async def embed_and_link_bug(
     3. If the closest match is within the per-pool threshold and the
        bug has no manual link of that kind, set the FK on the ORM
        instance (caller is responsible for ``flush`` / ``refresh``).
+    4. For a production bug with a feature, fill ``bud_id`` from the
+       released BUD behind that feature.
 
     Returns the matched ORM instance, or ``None`` when nothing
     qualifies. Callers that only handle one kind of match should
     narrow the return type with ``isinstance`` — the slack intake
     path does this because it only ever speaks the BUD shape.
     """
-    text = bug.title
-    if bug.description:
-        text = f"{text} {bug.description}"
-
     try:
-        vector = await embedding_service.embed(text)
+        vector = await embedding_service.embed(bug_embedding_text(bug))
     except Exception:
         logger.warning("bug_embedding_failed", bug_id=str(bug.id), exc_info=True)
+        # The feature's BUD needs no vector, so a model failure still links it.
+        if bug.bug_type == BugType.PRODUCTION:
+            await link_bud_from_feature(db, org_id, bug, None)
         return None
 
     bug.embedding = vector
 
-    if bug.bug_type == BugType.PRODUCTION and bug.feature_id is None:
-        feature = await _link_to_feature(db, org_id, bug, vector)
-        # No BUD fallback by design: a production bug whose closest Feature
-        # is past threshold stays unlinked. Falling back to BUD matching
-        # would mis-attribute prod bugs to in-flight BUDs and confuse the
-        # SP penalty path.
+    if bug.bug_type == BugType.PRODUCTION:
+        feature = None
+        # Guess a feature only for a bug with no link at all. A bug filed
+        # against a BUD by hand must not pick up some other BUD's feature.
+        if bug.feature_id is None and bug.bud_id is None:
+            feature = await _link_to_feature(db, org_id, bug, vector)
+        # The BUD comes from the feature's own links, never from an
+        # org-wide nearest-BUD search: that search matches the wrong BUD
+        # most of the time and could pick an in-flight BUD.
+        await link_bud_from_feature(db, org_id, bug, vector)
         return feature
 
     if bug.bud_id is None:

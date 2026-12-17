@@ -57,6 +57,7 @@ describe('sendLine', () => {
   it('says when it is due and whether it was sent, late or edited after', () => {
     expect(sendLine(checkIn())).toBe('Due Fri 6 Nov 2026 · Not sent yet')
     expect(sendLine(checkIn({ late: true }))).toBe('Due Fri 6 Nov 2026 · Late, not sent yet')
+    expect(sendLine(checkIn({ late: true, closed: true }))).toBe('Due Fri 6 Nov 2026 · Closed, never sent')
     const sent = checkIn({ sent_at: '2026-11-05T09:00:00Z', edited_after_send_at: '2026-11-06T09:00:00Z' })
     expect(sendLine(sent)).toBe('Due Fri 6 Nov 2026 · Sent Thu 5 Nov 2026, edited after sending')
     expect(sendLine(checkIn({ due_on: null }))).toBe('Not sent yet')

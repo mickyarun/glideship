@@ -76,11 +76,13 @@ export function localDay(at: string): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
-/** Where a check-in is with sending: "Due Fri 6 Nov 2026 · Not sent", "Sent", "Late". */
-export function sendLine(c: Pick<CheckInRead, 'due_on' | 'sent_at' | 'late' | 'edited_after_send_at'>): string {
+/** Where a check-in is with sending: "Due Fri 6 Nov 2026 · Not sent", "Sent", "Late", "Closed". */
+export function sendLine(
+  c: Pick<CheckInRead, 'due_on' | 'sent_at' | 'late' | 'closed' | 'edited_after_send_at'>,
+): string {
   const due = c.due_on ? `Due ${longDate(c.due_on)}` : ''
   const state = c.sent_at
     ? `Sent ${longDate(localDay(c.sent_at))}${c.edited_after_send_at ? ', edited after sending' : ''}`
-    : c.late ? 'Late, not sent yet' : 'Not sent yet'
+    : c.closed ? 'Closed, never sent' : c.late ? 'Late, not sent yet' : 'Not sent yet'
   return [due, state].filter(Boolean).join(' · ')
 }

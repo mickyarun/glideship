@@ -298,10 +298,13 @@ class BugRepository(BaseRepository[Bug]):
         result = await self._db.execute(stmt)
         return result.scalar() or 0
 
-    async def count_open_for_bud(self, bud_id: uuid.UUID) -> int:
+    async def count_open_for_bud(
+        self, bud_id: uuid.UUID, *, bug_type: BugType | None = None
+    ) -> int:
         """Count open (unresolved) bugs linked to a specific BUD.
 
         Includes: open, in-progress, blocked. Excludes: resolved, closed.
+        With ``bug_type``, counts only bugs of that type.
         """
         stmt = self._scoped(
             select(func.count(Bug.id)).where(
@@ -309,6 +312,8 @@ class BugRepository(BaseRepository[Bug]):
                 Bug.status.in_(_OPEN_STATUSES),
             ),
         )
+        if bug_type is not None:
+            stmt = stmt.where(Bug.bug_type == bug_type)
         result = await self._db.execute(stmt)
         return result.scalar() or 0
 

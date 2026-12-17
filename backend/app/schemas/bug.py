@@ -31,7 +31,8 @@ class BugCreate(BaseModel):
     The two link fields (``bud_id``, ``feature_id``) are both optional.
     Callers from the BUDBugsPanel pass ``bud_id``; callers from the
     /bugs production Kanban pass ``feature_id`` (or neither, letting
-    the AI linker auto-resolve from ``bug_type``).
+    the AI linker auto-resolve from ``bug_type``). A production bug
+    with a feature also gets the released BUD behind that feature.
     """
 
     title: str = Field(max_length=500)
