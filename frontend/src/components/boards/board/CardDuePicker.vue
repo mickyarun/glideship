@@ -66,17 +66,17 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useCardQuickEdit } from '@/composables/useCardQuickEdit'
-import type { CardSummary } from '@/types/boards'
+import type { CardSummary, StageCategory } from '@/types/boards'
 import { dateChip } from '@/utils/cardChips'
 import { dateInputValue, fromDateInput } from '@/utils/cardDates'
 
-const props = defineProps<{ card: CardSummary; now: Date; canEdit: boolean }>()
+const props = defineProps<{ card: CardSummary; now: Date; category: StageCategory | null; canEdit: boolean }>()
 const emit = defineEmits<{ failed: [error: string] }>()
 
 const quick = useCardQuickEdit()
 const open = ref(false)
 
-const chip = computed(() => dateChip(props.card, props.now))
+const chip = computed(() => dateChip(props.card, props.now, props.category))
 const picked = computed(() => (props.card.due_at ? new Date(props.card.due_at) : null))
 
 function pick(value: unknown): void {
