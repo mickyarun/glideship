@@ -433,12 +433,12 @@ async def test_a_note_whose_check_in_closes_unsent_is_due_from_the_close(
     m = await october(client, pg_session_factory)
     assert {i.due_on for i in await _items(pg_session_factory, m.org)} == {None}
     await _pin(pg_session_factory, m.org, NOV_2)
-    # November's check-in opens on Tuesday 1 December, closing October's unsent.
-    await run_tick(pg_session_factory, m.org, datetime(2026, 12, 1, 6, tzinfo=UTC))
+    # October's stays open unsent until the self-review is due on Thursday 7 January.
+    await run_tick(pg_session_factory, m.org, datetime(2027, 1, 7, 6, tzinfo=UTC))
     october_items = [
         i for i in await _items(pg_session_factory, m.org) if i.period_end == date(2026, 10, 31)
     ]
-    assert {i.due_on for i in october_items} == {date(2026, 12, 8)}
+    assert {i.due_on for i in october_items} == {date(2027, 1, 14)}
 
 
 async def test_a_send_the_opening_tick_missed_is_dated_on_the_next_one(

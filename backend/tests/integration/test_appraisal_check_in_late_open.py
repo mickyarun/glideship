@@ -24,7 +24,7 @@ from sqlalchemy import select
 
 from app.models.appraisal_check_in import AppraisalCheckIn
 from app.services.file_storage import FileStorage
-from tests.integration.appraisal_month import october, run_tick
+from tests.integration.appraisal_month import october, run_tick, send_check_in
 from tests.integration.hr_support import configure_hr_storage
 from tests.integration.leave_support import Factory
 
@@ -48,10 +48,12 @@ async def _by_month(factory: Factory, org: uuid.UUID) -> dict[date, list[Apprais
         return months
 
 
-async def test_october_stays_open_until_its_due_date_after_november_opens(
+async def test_a_sent_october_stays_open_until_its_due_date_after_november_opens(
     client: AsyncClient, pg_session_factory: Factory, hr_key: FileStorage
 ) -> None:
     m = await october(client, pg_session_factory, first_tick=NOV_24)
+    for who in ("emp", "quiet"):
+        await send_check_in(client, m, who)
     opened = (await _by_month(pg_session_factory, m.org))[date(2026, 10, 1)]
     due = opened[0].due_on
     # A fresh window from the late opening reaches into December.
