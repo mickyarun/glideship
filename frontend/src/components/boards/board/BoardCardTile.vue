@@ -57,7 +57,7 @@
       <CardBudChips :card="card" />
     </div>
 
-    <CardTileFoot :card="card" :now="now" :can-edit="quickEdits" @failed="emit('failed', $event)" />
+    <CardTileFoot :card="card" :now="now" :category="category" :can-edit="quickEdits" @failed="emit('failed', $event)" />
   </article>
 </template>
 
@@ -115,6 +115,7 @@ const canHandOver = computed(
   () => !!board.detail.value?.board.handover_enabled && board.can('hand_over') && !props.card.archived_at && mayHandOver(),
 )
 // Editors pick assignees and the due date right here; archived cards stay as they are.
+const category = computed(() => props.stages.find(s => s.id === props.card.stage_id)?.category ?? null)
 const quickEdits = computed(() => canEdit.value && !props.card.archived_at)
 </script>
 

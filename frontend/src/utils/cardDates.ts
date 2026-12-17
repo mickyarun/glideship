@@ -28,3 +28,9 @@ export function fromDateInput(day: string): string {
   const [y, m, d] = day.split('-').map(Number)
   return new Date(y, m - 1, d).toISOString()
 }
+
+/** Local days from ``now``'s day to the stored day: 0 today, 1 tomorrow, -1 yesterday. */
+export function daysUntilDay(iso: string, now: Date): number {
+  const day = (d: Date) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())
+  return Math.round((day(new Date(iso)) - day(now)) / 86_400_000)
+}

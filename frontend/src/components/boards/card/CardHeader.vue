@@ -127,7 +127,7 @@ const emit = defineEmits<{
 }>()
 
 const { xs } = useDisplay()
-const date = computed(() => dateChip(props.card, props.now))
+const date = computed(() => dateChip(props.card, props.now, props.stage?.category ?? null))
 const next = computed(() => {
   if (!props.canMove || props.card.archived_at) return null
   const at = props.stages.findIndex(s => s.id === props.card.stage_id)

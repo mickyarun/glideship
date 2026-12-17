@@ -20,7 +20,7 @@
      card has none of them and can't be edited. -->
 <template>
   <div v-if="canEdit || date || card.checklist_total || card.assignee_ids.length" class="tile-foot">
-    <CardDuePicker :card="card" :now="now" :can-edit="canEdit" @failed="emit('failed', $event)" />
+    <CardDuePicker :card="card" :now="now" :category="category" :can-edit="canEdit" @failed="emit('failed', $event)" />
     <span
       v-if="card.checklist_total"
       class="tile-foot__checklist"
@@ -39,13 +39,13 @@
 import { computed } from 'vue'
 import CardAssigneePicker from '@/components/boards/board/CardAssigneePicker.vue'
 import CardDuePicker from '@/components/boards/board/CardDuePicker.vue'
-import type { CardSummary } from '@/types/boards'
+import type { CardSummary, StageCategory } from '@/types/boards'
 import { dateChip } from '@/utils/cardChips'
 
-const props = defineProps<{ card: CardSummary; now: Date; canEdit: boolean }>()
+const props = defineProps<{ card: CardSummary; now: Date; category: StageCategory | null; canEdit: boolean }>()
 const emit = defineEmits<{ failed: [error: string] }>()
 
-const date = computed(() => dateChip(props.card, props.now))
+const date = computed(() => dateChip(props.card, props.now, props.category))
 </script>
 
 <style scoped>

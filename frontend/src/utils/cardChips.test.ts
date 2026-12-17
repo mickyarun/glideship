@@ -14,6 +14,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { dateChip } from './cardChips'
+import { fromDateInput } from './cardDates'
 
 const NOW = new Date('2026-10-20T12:00:00Z')
 
@@ -33,5 +34,37 @@ describe('dateChip', () => {
   it('falls back to the start date, and to nothing', () => {
     expect(dateChip({ due_at: null, due_done: false, start_at: '2026-11-02T09:00:00Z' }, NOW)?.text).toMatch(/^Starts /)
     expect(dateChip({ due_at: null, due_done: false, start_at: null }, NOW)).toBeNull()
+  })
+
+  it('stays due, not overdue, all through its due day', () => {
+    const due = fromDateInput('2026-12-16')
+    for (const hour of [0, 9, 23]) {
+      const now = new Date(2026, 11, 16, hour, 30)
+      const chip = dateChip({ due_at: due, due_done: false, start_at: null }, now)
+      expect(chip?.text).toMatch(/^Due /)
+      expect(chip?.tone).toBe('warning')
+    }
+  })
+
+  it('is overdue from the day after its due day', () => {
+    const due = fromDateInput('2026-12-16')
+    const now = new Date(2026, 11, 17, 0, 5)
+    expect(dateChip({ due_at: due, due_done: false, start_at: null }, now)?.text).toMatch(/^Overdue · /)
+  })
+
+  it('reads as done once the card is in a done stage, even after its due day', () => {
+    const card = { due_at: fromDateInput('2026-12-16'), due_done: false, start_at: null }
+    const now = new Date(2026, 11, 20, 12, 0)
+    const chip = dateChip(card, now, 'done')
+    expect(chip?.text).toMatch(/^Done · /)
+    expect(chip?.tone).toBe('success')
+    expect(dateChip(card, now, 'in_progress')?.text).toMatch(/^Overdue · /)
+  })
+
+  it('shows a canceled card\'s date plainly, never as done or overdue', () => {
+    const card = { due_at: fromDateInput('2026-12-16'), due_done: false, start_at: null }
+    const chip = dateChip(card, new Date(2026, 11, 20, 12, 0), 'canceled')
+    expect(chip?.text).toMatch(/^Canceled · /)
+    expect(chip?.tone).toBe('muted')
   })
 })
