@@ -25,7 +25,7 @@ from sqlalchemy import select
 from app.models.appraisal_check_in import AppraisalCheckIn
 from app.models.appraisal_enums import CheckInStatus, DraftStatus
 from app.services.file_storage import FileStorage
-from tests.integration.appraisal_month import NOV_2, Month, october, run_tick
+from tests.integration.appraisal_month import NOV_2, Month, october, run_tick, send_check_in
 from tests.integration.hr_support import configure_hr_storage
 from tests.integration.leave_support import (
     Factory,
@@ -34,6 +34,7 @@ from tests.integration.leave_support import (
 
 pytestmark = pytest.mark.integration
 DEC_2 = datetime(2026, 12, 2, 6, tzinfo=UTC)
+SELF_DUE = datetime(2027, 1, 7, 6, tzinfo=UTC)  # the test cycle's self-review due date
 CHECK_INS = "/api/v1/check-ins"
 
 
@@ -126,7 +127,18 @@ async def test_manager_reads_but_never_writes_and_others_get_nothing(
     assert {row["person_name"] for row in team} == {"Priya", "Meena"}
 
 
-async def test_a_past_due_check_in_closes_when_the_next_opens(
+async def _october_rows(factory: Factory, org: uuid.UUID) -> dict[uuid.UUID, AppraisalCheckIn]:
+    async with factory() as db:
+        rows = await db.scalars(
+            select(AppraisalCheckIn).where(
+                AppraisalCheckIn.org_id == org,
+                AppraisalCheckIn.period_start == date(2026, 10, 1),
+            )
+        )
+        return {r.profile_id: r for r in rows}
+
+
+async def test_a_sent_past_due_check_in_closes_when_the_next_opens(
     client: AsyncClient, pg_session_factory: Factory, hr_key: FileStorage
 ) -> None:
     m = await october(client, pg_session_factory)
@@ -135,26 +147,30 @@ async def test_a_past_due_check_in_closes_when_the_next_opens(
     await client.put(
         f"{CHECK_INS}/{check_in}/note", json={"next_month": "Close in 5 days"}, headers=me
     )
+    await send_check_in(client, m, "emp")
     await run_tick(pg_session_factory, m.org, DEC_2)
-    async with pg_session_factory() as db:
-        october_rows = {
-            r.profile_id: r
-            for r in await db.scalars(
-                select(AppraisalCheckIn).where(
-                    AppraisalCheckIn.org_id == m.org,
-                    AppraisalCheckIn.period_start == date(2026, 10, 1),
-                )
-            )
-        }
-        november = await db.scalar(
-            select(AppraisalCheckIn).where(
-                AppraisalCheckIn.org_id == m.org,
-                AppraisalCheckIn.period_start == date(2026, 11, 1),
-            )
-        )
-    assert november is not None
-    assert all(r.closed_at is not None for r in october_rows.values())
-    statuses = sorted(r.status for r in october_rows.values())
-    assert statuses == [CheckInStatus.EMPLOYEE_ADDED, CheckInStatus.MISSED]
+    rows = await _october_rows(pg_session_factory, m.org)
+    assert {r.status for r in rows.values() if r.closed_at is not None} == {
+        CheckInStatus.EMPLOYEE_ADDED
+    }
     late = await client.put(f"{CHECK_INS}/{check_in}/note", json={"blocking": "late"}, headers=me)
     assert late.status_code == 409
+
+
+async def test_an_unsent_check_in_stays_open_until_the_self_review_is_due(
+    client: AsyncClient, pg_session_factory: Factory, hr_key: FileStorage
+) -> None:
+    m = await october(client, pg_session_factory)
+    october_id = await _check_in_id(client, m, "quiet")
+    await run_tick(pg_session_factory, m.org, DEC_2)
+    assert all(
+        r.closed_at is None for r in (await _october_rows(pg_session_factory, m.org)).values()
+    )
+    quiet = as_user(m.people["quiet"], m.org)
+    october_row = (await client.get(f"{CHECK_INS}/{october_id}", headers=quiet)).json()
+    assert october_row["can_edit"] and october_row["late"]
+
+    await run_tick(pg_session_factory, m.org, SELF_DUE)
+    rows = await _october_rows(pg_session_factory, m.org)
+    assert all(r.closed_at is not None for r in rows.values())
+    assert {r.status for r in rows.values()} == {CheckInStatus.MISSED}

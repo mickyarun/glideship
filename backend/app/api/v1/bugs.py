@@ -14,7 +14,6 @@
 
 """Bug CRUD endpoints — create, list, board, get, update."""
 
-import asyncio
 import uuid
 from datetime import UTC, datetime
 
@@ -29,7 +28,6 @@ from app.core.deps import (
     get_user_permissions,
     require_permissions,
 )
-from app.database import AsyncSessionLocal
 from app.models.bug import Bug, BugStatus, BugType
 from app.models.user import User
 from app.repositories.bud import BUDRepository
@@ -43,9 +41,9 @@ from app.schemas.bug import (
     BugRead,
     BugUpdate,
 )
+from app.services.bug_bud_from_feature import relink_bud_after_feature_change
 from app.services.bug_linker import embed_and_link_bug
 from app.services.bug_testing_gate import check_bug_threshold
-from app.services.embedding_service import embedding_service
 from app.services.org_members import assert_new_assignee_in_org
 from app.services.sp_qa import award_qa_sp_on_bug_status
 
@@ -82,8 +80,10 @@ async def create_bug(
       ``feature_id`` (Feature-linked = post-release). Otherwise it
       derives from the linked BUD's lifecycle status, or falls back to
       ``"testing"``. Callers may override explicitly via the body.
-    - The AI linker auto-fills ``bud_id`` or ``feature_id`` (depending
-      on ``bug_type``) when the caller left both blank. See
+    - The AI linker runs for every new bug and fills only what is
+      missing: the embedding always; a guessed BUD or feature when the
+      caller left both blank; and, for a production bug with a feature,
+      the released BUD behind that feature. See
       :mod:`app.services.bug_linker` for the dispatch rules.
     - SP attribution is NOT applied at bug creation. QA / developer SP is
       settled at outcome time: per-complexity bug-threshold rules fire at
@@ -116,28 +116,21 @@ async def create_bug(
     bug = await bug_repo.create(bug)
 
     # Embed + auto-link inline so the response includes the resolved link.
-    # ~100 ms embed + 1 hnsw / pgvector lookup. The linker dispatches by
-    # ``bug.bug_type``; see app/services/bug_linker.py.
-    if bud_uuid is None and feature_uuid is None:
-        try:
+    # ~100 ms embed + a couple of pgvector lookups. Runs even when the
+    # caller set a link by hand: the linker fills only what is missing
+    # (a prod bug with a feature gets its BUD from that feature) and
+    # every bug gets the embedding later similarity searches need.
+    # The savepoint keeps a failed lookup from aborting the whole request:
+    # the bug is saved either way, only the linking rolls back.
+    try:
+        async with db.begin_nested():
             await embed_and_link_bug(db, current_user.org_id, bug)
-            # Always flush + refresh — the linker mutates bug.embedding
-            # (and possibly bug.bud_id / bug.feature_id / bug.bug_type),
-            # which expires other ORM attributes. Without refresh,
-            # accessing bug.updated_at in _bug_to_read trips MissingGreenlet.
-            await db.flush()
-            await db.refresh(bug)
-        except Exception:
-            logger.warning(
-                "bug_embed_link_failed_inline",
-                bug_id=str(bug.id),
-                exc_info=True,
-            )
-    else:
-        # One of the two links was provided manually — generate the
-        # embedding in the background so future similarity searches work,
-        # but don't block the response on it.
-        _schedule_embedding(bug.id, current_user.org_id)
+    except Exception:
+        logger.warning("bug_embed_link_failed_inline", bug_id=str(bug.id), exc_info=True)
+    # Always refresh: the linker (or a rolled-back savepoint) expires the
+    # bug's attributes, and reading them lazily later trips MissingGreenlet.
+    await db.flush()
+    await db.refresh(bug)
 
     # If the bug ended up against a BUD in testing, check whether the
     # open-bug count now exceeds the org's rejection threshold; that
@@ -307,8 +300,12 @@ async def update_bug(
     if "status" in update and update["status"] == BugStatus.REJECTED and not bug.rejected_at:
         update["rejected_at"] = datetime.now(UTC)
 
+    old_feature_id = bug.feature_id
     for field, value in update.items():
         setattr(bug, field, value)
+    # A new feature brings its own BUD, unless this same edit sets the BUD.
+    if "bud_id" not in update and bug.feature_id != old_feature_id:
+        await relink_bud_after_feature_change(db, current_user.org_id, bug, old_feature_id)
     await db.flush()
     await db.refresh(bug)
 
@@ -321,9 +318,6 @@ async def update_bug(
 
 
 # ── Helpers ──────────────────────────────────────────────────────────
-
-
-_background_tasks: set[asyncio.Task[None]] = set()
 
 
 async def _ensure_links_in_org(
@@ -371,30 +365,3 @@ async def _decide_bug_type(
         if linked and linked.status in ("uat", "prod", "closed"):
             return BugType.PRODUCTION.value
     return BugType.TESTING.value
-
-
-def _schedule_embedding(bug_id: uuid.UUID, org_id: uuid.UUID) -> None:
-    """Fire-and-forget: generate the embedding only (link already set)."""
-    task = asyncio.create_task(
-        _bg_embed(bug_id, org_id),
-        name=f"bug_embed_{bug_id}",
-    )
-    _background_tasks.add(task)
-    task.add_done_callback(_background_tasks.discard)
-
-
-async def _bg_embed(bug_id: uuid.UUID, org_id: uuid.UUID) -> None:
-    """Background: generate embedding for a bug (no auto-link)."""
-    try:
-        async with AsyncSessionLocal() as db:
-            bug_repo = BugRepository(db, org_id=org_id)
-            bug = await bug_repo.get_by_id(bug_id)
-            if not bug:
-                return
-            text = bug.title
-            if bug.description:
-                text = f"{text} {bug.description}"
-            bug.embedding = await embedding_service.embed(text)
-            await db.commit()
-    except Exception:
-        logger.warning("bug_embed_failed", bug_id=str(bug_id), exc_info=True)

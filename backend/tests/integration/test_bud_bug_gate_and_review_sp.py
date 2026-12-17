@@ -15,8 +15,8 @@
 """The open-bug gate on testing and the code-review SP award.
 
 ``check_bug_threshold`` sends a testing BUD back to development once its
-open bugs reach the org threshold (resolved / closed / rejected bugs do
-not count) and does nothing outside testing. ``award_code_review_sp``
+open testing bugs reach the org threshold (resolved / closed / rejected
+bugs and production bugs do not count) and does nothing outside testing. ``award_code_review_sp``
 pays valid, non-self reviewers in reviewing roles exactly once.
 """
 
@@ -48,11 +48,18 @@ from tests.integration.bud_lifecycle_support import (
 pytestmark = pytest.mark.integration
 
 
-async def _bugs(factory: Factory, org: uuid.UUID, bud_id: uuid.UUID, *statuses: BugStatus) -> None:
+async def _bugs(
+    factory: Factory,
+    org: uuid.UUID,
+    bud_id: uuid.UUID,
+    *statuses: BugStatus,
+    bug_type: BugType = BugType.TESTING,
+    first: int = 1,
+) -> None:
     """Bugs on the BUD, one per status, filed by a fresh QA reporter."""
     reporter = await add_member(factory, org, "reporter", role="qa")
     async with factory() as db:
-        for i, status in enumerate(statuses, start=1):
+        for i, status in enumerate(statuses, start=first):
             db.add(
                 Bug(
                     org_id=org,
@@ -60,7 +67,7 @@ async def _bugs(factory: Factory, org: uuid.UUID, bud_id: uuid.UUID, *statuses: 
                     bug_number=i,
                     title=f"bug {i}",
                     reporter_id=reporter,
-                    bug_type=BugType.TESTING,
+                    bug_type=bug_type,
                     status=status,
                 )
             )
@@ -118,6 +125,27 @@ async def test_settled_bugs_do_not_count_towards_the_threshold(
     assert await _gate(pg_session_factory, org, bud_id) is False
     assert (await load_bud(pg_session_factory, bud_id)).status is BUDStatus.TESTING
     assert await timeline(pg_session_factory, bud_id, "testing_rejected") == []
+
+
+async def test_production_bugs_do_not_count_towards_the_threshold(
+    pg_session_factory: Factory,
+) -> None:
+    """A reopened BUD's production bugs never block QA's retest."""
+    org = await new_org(pg_session_factory, config={"qa": {"bugRejectThreshold": 2}})
+    bud_id = await add_bud(pg_session_factory, org, status=BUDStatus.TESTING)
+    await _bugs(pg_session_factory, org, bud_id, BugStatus.OPEN)
+    await _bugs(
+        pg_session_factory,
+        org,
+        bud_id,
+        BugStatus.OPEN,
+        BugStatus.OPEN,
+        bug_type=BugType.PRODUCTION,
+        first=2,
+    )
+
+    assert await _gate(pg_session_factory, org, bud_id) is False
+    assert (await load_bud(pg_session_factory, bud_id)).status is BUDStatus.TESTING
 
 
 @pytest.mark.parametrize("status", [BUDStatus.DEVELOPMENT, BUDStatus.UAT, BUDStatus.CLOSED])

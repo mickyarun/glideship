@@ -15,8 +15,9 @@
 """When a check-in opens and closes (the rules the creation tick follows).
 
 Only the latest ended period opens, for someone enrolled and employed
-in it, on a working day. One that closes with nothing added is marked
-missed, which is shown and never held against anyone.
+in it, on a working day. One not sent stays open until the self-review
+is due. One that closes with nothing added is marked missed, which is
+shown and never held against anyone.
 """
 
 from dataclasses import dataclass
@@ -88,15 +89,16 @@ def should_close(
 ) -> bool:
     """Whether an open check-in closes on this tick (pure).
 
-    It closes with its cycle, once the self-review is due (the last one),
-    or once a newer one has opened and its own due date has passed. A
-    check-in that opened late gets a fresh window, so the next month
-    opening mustn't cut that window short.
+    Everything closes with its cycle or once the self-review is due. Before
+    that, one not yet sent stays open, so the person can still send it
+    late. A sent one closes once a newer one has opened and its own due
+    date has passed: a check-in that opened late gets a fresh window, so
+    the next month opening mustn't cut that window short.
     """
-    if cycle.status is CycleStatus.CLOSED:
+    if cycle.status is CycleStatus.CLOSED or today >= cycle.self_due:
         return True
-    if check_in.period_end == cycle.period_end and today >= cycle.self_due:
-        return True
+    if check_in.sent_at is None:
+        return False
     return newer_opened and (check_in.due_on is None or today > check_in.due_on)
 
 

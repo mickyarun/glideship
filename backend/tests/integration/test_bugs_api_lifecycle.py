@@ -16,14 +16,12 @@
 
 from __future__ import annotations
 
-import asyncio
 import uuid
 from types import SimpleNamespace
 
 import pytest
 from httpx import AsyncClient
 
-from app.api.v1 import bugs as bugs_api
 from app.models.bud import BUDStatus
 from app.models.bug import Bug
 from app.services import bug_linker
@@ -44,16 +42,14 @@ BUG_VECTOR = vec(1)
 
 
 @pytest.fixture(autouse=True)
-def _fake_embeddings(monkeypatch: pytest.MonkeyPatch, pg_session_factory: Factory) -> None:
-    """Fake the model and point the background embedder at the test database."""
+def _fake_embeddings(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Fake the embedding model."""
 
     async def _embed(text: str) -> list[float]:
         return BUG_VECTOR
 
     fake = SimpleNamespace(embed=_embed)
     monkeypatch.setattr(bug_linker, "embedding_service", fake)
-    monkeypatch.setattr(bugs_api, "embedding_service", fake)
-    monkeypatch.setattr(bugs_api, "AsyncSessionLocal", pg_session_factory)
 
 
 async def _setup(factory: Factory, role: str = "manager") -> tuple[uuid.UUID, dict[str, str]]:
@@ -77,7 +73,7 @@ async def test_a_new_bug_is_auto_linked_to_the_matching_bud(
     assert body["status"] == "open"
 
 
-async def test_a_new_bug_with_a_feature_is_production_and_embedded_in_the_background(
+async def test_a_new_bug_with_a_feature_is_production_and_embedded(
     client: AsyncClient, pg_session_factory: Factory
 ) -> None:
     org, headers = await _setup(pg_session_factory)
@@ -86,7 +82,6 @@ async def test_a_new_bug_with_a_feature_is_production_and_embedded_in_the_backgr
     resp = await client.post(
         BUGS, json={"title": "Cart total wrong", "featureId": str(feature)}, headers=headers
     )
-    await asyncio.gather(*bugs_api._background_tasks)
 
     body = resp.json()
     assert body["bugType"] == "production"
@@ -102,7 +97,6 @@ async def test_a_bud_already_in_uat_makes_the_bug_a_production_bug(
     org, headers = await _setup(pg_session_factory)
     bud = await new_bud(pg_session_factory, org, 1, status=BUDStatus.UAT)
     resp = await client.post(BUGS, json={"title": "x", "budId": str(bud)}, headers=headers)
-    await asyncio.gather(*bugs_api._background_tasks)
     assert resp.json()["bugType"] == "production"
 
 
@@ -161,7 +155,6 @@ async def test_the_board_defaults_to_production_bugs(
     feature = await new_feature(pg_session_factory, org, "Cart")
     await client.post(BUGS, json={"title": "t"}, headers=headers)
     await client.post(BUGS, json={"title": "p", "featureId": str(feature)}, headers=headers)
-    await asyncio.gather(*bugs_api._background_tasks)
 
     default = (await client.get(f"{BUGS}/board", headers=headers)).json()
     everything = (await client.get(f"{BUGS}/board?bugType=all", headers=headers)).json()

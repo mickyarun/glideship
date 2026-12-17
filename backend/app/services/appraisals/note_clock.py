@@ -16,7 +16,7 @@
 
 A note is due ``feedback_due_days`` working days (on the manager's
 calendar) after the check-in it answers is sent. If that check-in closes
-unsent (the next one has opened and its due date has passed), the clock
+unsent (once the self-review is due, or with its cycle), the clock
 starts from the close instead, so no note waits undated for ever.
 Sending a check-in starts the clock at once (:func:`start_on_send`);
 each tick dates every note still waiting (:func:`date_waiting_notes`),

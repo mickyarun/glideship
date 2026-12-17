@@ -46,15 +46,12 @@ BUGS = "/api/v1/bugs"
 
 @pytest.fixture(autouse=True)
 def _no_embedding() -> Iterator[None]:
-    """Keep the embedding model out: no background embed, no auto-link."""
+    """Keep the embedding model out: no auto-link."""
 
     async def _no_link(*args: object) -> None:
         return None
 
-    with (
-        patch.object(bugs_api, "_schedule_embedding", lambda *a: None),
-        patch.object(bugs_api, "embed_and_link_bug", _no_link),
-    ):
+    with patch.object(bugs_api, "embed_and_link_bug", _no_link):
         yield
 
 
