@@ -87,6 +87,22 @@ class DecisionBody(BaseModel):
     note: str | None = Field(None, max_length=500)
 
 
+class MarkLopBody(BaseModel):
+    """HR's reason for making leave unpaid; the member sees it."""
+
+    note: str = Field(..., min_length=3, max_length=500)
+
+
+class RecordLopBody(BaseModel):
+    """Days someone took off without asking, recorded by HR as LOP."""
+
+    leave_type_id: uuid.UUID
+    start_date: date
+    end_date: date
+    half_day: HalfDay = HalfDay.NONE
+    note: str = Field(..., min_length=3, max_length=500)
+
+
 class RescheduleBody(BaseModel):
     """New dates for approved leave; the note goes to the requester."""
 

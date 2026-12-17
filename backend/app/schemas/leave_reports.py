@@ -93,6 +93,8 @@ class RegisterRow(BaseModel):
     half_day: HalfDay
     days: Decimal
     lop_days: Decimal
+    # HR marked it as loss of pay (every day unpaid, whatever the balance).
+    marked_lop: bool = False
     status: LeaveStatus
     approval_mode: ApprovalMode
     requested_at: datetime

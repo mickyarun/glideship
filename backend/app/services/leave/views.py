@@ -100,6 +100,8 @@ async def request_reads(
                 decision_note=r.decision_note if private else None,
                 created_at=r.created_at,
                 can_cancel=can_cancel(r, viewer, today),
+                marked_lop=r.marked_lop,
+                marked_lop_note=r.marked_lop_note if private else None,
             )
         )
     return out

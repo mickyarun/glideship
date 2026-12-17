@@ -47,6 +47,7 @@ from app.api.v1.leave_digest import router as leave_digest_router
 from app.api.v1.leave_history import router as leave_history_router
 from app.api.v1.leave_holidays import router as leave_holidays_router
 from app.api.v1.leave_library import router as leave_library_router
+from app.api.v1.leave_lop import router as leave_lop_router
 from app.api.v1.leave_policies import router as leave_policies_router
 from app.api.v1.leave_reports import router as leave_reports_router
 from app.api.v1.leave_reports_export import router as leave_reports_export_router
@@ -78,6 +79,7 @@ for leave_part in (
     leave_router,
     leave_approvals_router,
     leave_changes_router,
+    leave_lop_router,
     leave_calendar_router,
     leave_balances_router,
     leave_policies_router,

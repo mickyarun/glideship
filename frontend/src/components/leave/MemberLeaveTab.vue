@@ -16,7 +16,7 @@
 
 <!-- Profile Leave tab: one member's balances and ledger for the current
      leave year, then their leave history. HR (leave:configure) can adjust
-     balances and recalculate a frozen allocation. -->
+     balances, recalculate a frozen allocation, and mark leave as LOP. -->
 <template>
   <section>
     <v-progress-linear v-if="balances.loading.value" indeterminate color="primary" class="mb-4" />
@@ -41,7 +41,13 @@
       <BalanceGrid v-else :balances="data.balances" class="mb-6" />
       <h3 class="text-subtitle-2 font-weight-bold mb-2">Ledger</h3>
       <LedgerTable :entries="data.ledger" :balances="data.balances" class="mb-6" />
-      <LeaveHistoryTable :user-id="userId" :current-year="data.leave_year.label" />
+      <LeaveHistoryTable
+        :user-id="userId"
+        :current-year="data.leave_year.label"
+        :can-mark-lop="canChangeBalance"
+        :balances="data.balances"
+        @changed="balances.load(userId)"
+      />
       <AdjustBalanceDialog
         v-model="adjusting"
         :balances="data.balances"

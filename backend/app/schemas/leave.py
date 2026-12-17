@@ -182,6 +182,9 @@ class LeaveRequestRead(BaseModel):
     decision_note: str | None
     created_at: datetime
     can_cancel: bool
+    # HR marked it as loss of pay: every day unpaid, whatever the balance.
+    marked_lop: bool = False
+    marked_lop_note: str | None = None
     # The viewer (a manager, HR or the owner) may move it or withdraw its
     # approval: approved, not over yet, and not their own.
     can_change: bool = False

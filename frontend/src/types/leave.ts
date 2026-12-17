@@ -183,8 +183,21 @@ export interface LeaveRequestRead {
   decision_note: string | null
   created_at: string
   can_cancel: boolean
+  /** HR marked it as LOP: every day is unpaid, whatever the balance. */
+  marked_lop?: boolean
+  /** HR's reason, shown to the person. */
+  marked_lop_note?: string | null
   /** A manager, HR or the owner may still move it or withdraw its approval. */
   can_change?: boolean
+}
+
+/** HR records days someone took off without asking, as LOP. */
+export interface RecordLop {
+  leave_type_id: string
+  start_date: string
+  end_date: string
+  half_day: HalfDay
+  note: string
 }
 
 export interface AlsoOut {
