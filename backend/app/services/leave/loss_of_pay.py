@@ -27,6 +27,9 @@ cancelled or rejected request, a recalculated allocation), the member's
 leave of that type is re-priced together, so the balance never ends up
 below zero: whatever it can't cover is loss of pay, and the earliest
 leave is paid first.
+
+Leave HR marked as loss of pay (:mod:`app.services.leave.hr_lop`) is all
+unpaid whatever the balance: re-pricing keeps every day of it unpaid.
 """
 
 import uuid
@@ -60,6 +63,10 @@ async def reprice(db: AsyncSession, member: MemberPolicy, request: LeaveRequest)
     the balance query it is all loss of pay until it is split.
     """
     if request.leave_type_id is None:
+        return
+    if request.marked_lop:
+        request.lop_days = request.days
+        await db.flush()
         return
     had = min(request.lop_days, request.days)
     request.lop_days = request.days

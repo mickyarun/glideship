@@ -172,7 +172,8 @@ async def _refuse_if_over(db: AsyncSession, org_id: uuid.UUID, request: LeaveReq
     Same rule as when it was sent: with no other leave left to use instead,
     the unpaid days stand.
     """
-    if request.lop_days <= 0 or request.leave_type_id is None:
+    if request.lop_days <= 0 or request.leave_type_id is None or request.marked_lop:
+        # HR chose to make marked leave unpaid: nothing to refuse.
         return
     leave_type = await LeaveTypeRepository(db, org_id=org_id).get_by_id(request.leave_type_id)
     if leave_type is None or not leave_type.stops_at_balance:

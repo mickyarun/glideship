@@ -22,7 +22,11 @@
   <section class="approval" :aria-labelledby="headingId">
     <ApprovalHeader :item="item" :heading-id="headingId" />
 
-    <AppCallout v-if="lop" variant="warning">
+    <AppCallout v-if="request.marked_lop" variant="warning">
+      HR marked this leave as LOP, so all of it is unpaid.
+      <template v-if="request.marked_lop_note">Note: “{{ request.marked_lop_note }}”</template>
+    </AppCallout>
+    <AppCallout v-else-if="lop" variant="warning">
       {{ lop }} of this request {{ toNumber(request.lop_days) === 1 ? 'is' : 'are' }} loss of pay:
       not enough {{ requestTypeLabel(request) }} left.
     </AppCallout>

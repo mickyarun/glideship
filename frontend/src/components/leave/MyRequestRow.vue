@@ -27,6 +27,9 @@
       <span class="req__kind">{{ requestTypeLabel(row) }}</span>
       <span class="req__meta">{{ when }}</span>
       <span v-if="lop" class="req__meta req__lop">{{ lop }}</span>
+      <span v-if="row.marked_lop" class="req__meta">
+        Marked LOP by HR<template v-if="row.marked_lop_note">: “{{ row.marked_lop_note }}”</template>
+      </span>
       <span v-if="approver" class="req__meta">{{ approver }}</span>
       <span v-if="row.status === 'rejected' && row.decision_note" class="req__meta">
         “{{ row.decision_note }}”

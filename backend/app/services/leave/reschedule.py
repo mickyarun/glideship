@@ -43,7 +43,9 @@ from app.services.leave.wfh_overlap import HeldDays
 
 # The editor is an approver, so "nobody can approve this" doesn't apply, and
 # the days past a balance are priced as loss of pay without asking again.
-_IGNORED_PROBLEMS = {"no_approver", "lop_confirm"}
+_IGNORED_PROBLEMS = frozenset({"no_approver", "lop_confirm"})
+# HR marked it as LOP: none of it uses the balance, so running out can't stop it.
+_IGNORED_WHEN_MARKED = _IGNORED_PROBLEMS | {"over_balance"}
 
 
 async def reschedule(
@@ -117,7 +119,7 @@ async def _reschedule_ahead(
     result = await evaluate(
         db, member=member, user_id=request.user_id, body=body, persist=True, held=held
     )
-    await _refuse_problems(db, result.problems)
+    await _refuse_problems(db, request, result.problems)
     return result.days
 
 
@@ -150,7 +152,7 @@ async def _reschedule_under_way(
     # already booked still counted.
     added = _body(request, request.end_date + timedelta(days=1), end, HalfDay.NONE)
     result = await evaluate(db, member=member, user_id=request.user_id, body=added, persist=True)
-    await _refuse_problems(db, result.problems)
+    await _refuse_problems(db, request, result.problems)
     return request.days + result.days
 
 
@@ -168,9 +170,12 @@ def _body(request: LeaveRequest, start: date, end: date, half_day: HalfDay) -> L
         raise LeaveInvalidError(message.removeprefix("Value error, ")) from exc
 
 
-async def _refuse_problems(db: AsyncSession, problems: Sequence[LeaveProblem]) -> None:
+async def _refuse_problems(
+    db: AsyncSession, request: LeaveRequest, problems: Sequence[LeaveProblem]
+) -> None:
     """Undo everything this change did and refuse with the first real problem."""
-    real = [p for p in problems if p.code not in _IGNORED_PROBLEMS]
+    ignored = _IGNORED_WHEN_MARKED if request.marked_lop else _IGNORED_PROBLEMS
+    real = [p for p in problems if p.code not in ignored]
     if real:
         await db.rollback()
         raise LeaveConflictError(real[0].message)

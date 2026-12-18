@@ -75,6 +75,8 @@ export interface RegisterRow {
   half_day: HalfDay
   days: Decimalish
   lop_days: Decimalish
+  /** HR marked it as LOP: every day is unpaid, whatever the balance. */
+  marked_lop?: boolean
   status: LeaveStatus
   approval_mode: 'manual' | 'auto_policy'
   requested_at: string

@@ -66,3 +66,18 @@ export function weekdayThisYear(): LeaveDays | null {
   }
   return null
 }
+
+/**
+ * The last working weekday before today, for days HR records after the
+ * fact. Null when it falls in last year (the first days of January), since
+ * the profile's history shows this leave year.
+ */
+export function pastWeekdayThisYear(): LeaveDays | null {
+  const today = new Date()
+  const day = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1)
+  while (day.getDay() === 0 || day.getDay() === 6 || YEAR_END_HOLIDAYS.has(iso(day).slice(5))) {
+    day.setDate(day.getDate() - 1)
+  }
+  if (day.getFullYear() !== today.getFullYear()) return null
+  return { from: iso(day), to: iso(day), start: day }
+}

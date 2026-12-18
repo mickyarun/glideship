@@ -94,6 +94,7 @@ async def register_report(
                 half_day=r.half_day,
                 days=r.days,
                 lop_days=r.lop_days,
+                marked_lop=r.marked_lop,
                 status=r.status,
                 approval_mode=r.approval_mode,
                 requested_at=r.created_at,

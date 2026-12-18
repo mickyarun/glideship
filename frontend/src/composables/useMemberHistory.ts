@@ -12,11 +12,16 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-/** One member's leave history for a leave year, with CSV export. */
+/**
+ * One member's leave history for a leave year, with CSV export. HR
+ * (leave:configure) can mark leave as LOP, take the mark off, or record
+ * days the person took off without asking. Each resolves to an error
+ * message, or null when it worked.
+ */
 import { ref } from 'vue'
 
 import api from '@/services/api'
-import type { LeaveKind } from '@/types/leave'
+import type { LeaveKind, RecordLop } from '@/types/leave'
 import type { RegisterReport } from '@/types/leaveReports'
 import { filenameFrom, saveBlob } from '@/utils/download'
 import { extractApiError, extractBlobApiError } from '@/utils/errors'
@@ -64,5 +69,35 @@ export function useMemberHistory(userId: () => string) {
     }
   }
 
-  return { data, loading, error, load, exportCsv }
+  async function send(call: () => Promise<unknown>, fallback: string): Promise<string | null> {
+    try {
+      await call()
+      return null
+    } catch (err) {
+      return extractApiError(err, fallback)
+    }
+  }
+
+  function markLop(requestId: string, note: string): Promise<string | null> {
+    return send(
+      () => api.post(`/v1/leave/requests/${requestId}/mark-lop`, { note }),
+      "Couldn't mark this leave as LOP. Refresh and try again.",
+    )
+  }
+
+  function unmarkLop(requestId: string): Promise<string | null> {
+    return send(
+      () => api.post(`/v1/leave/requests/${requestId}/unmark-lop`),
+      "Couldn't take the LOP mark off. Refresh and try again.",
+    )
+  }
+
+  function recordLop(body: RecordLop): Promise<string | null> {
+    return send(
+      () => api.post(`/v1/leave/lop/${userId()}`, body),
+      "Couldn't record these days. Check the dates and try again.",
+    )
+  }
+
+  return { data, loading, error, load, exportCsv, markLop, unmarkLop, recordLop }
 }

@@ -136,6 +136,18 @@ class LeaveRequest(BaseModel):
     )
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     decision_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # HR marked this leave as loss of pay: all its days are unpaid, whatever
+    # the balance says. Set when HR marks it or records days off for someone.
+    marked_lop_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    marked_lop_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    marked_lop_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    @property
+    def marked_lop(self) -> bool:
+        """True when HR marked every day of it as loss of pay."""
+        return self.marked_lop_at is not None
 
     def __repr__(self) -> str:
         return f"<LeaveRequest(id={self.id}, kind={self.kind}, status={self.status})>"
