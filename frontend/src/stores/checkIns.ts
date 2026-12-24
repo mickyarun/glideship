@@ -147,8 +147,15 @@ export const useCheckInsStore = defineStore('checkIns', () => {
     return problem
   }
 
+  /** A manager or HR hands a sent check-in back to its writer. */
+  async function reopen(id: string): Promise<string | null> {
+    const problem = await write(() => api.post(`${BASE}/${id}/reopen`), "Couldn't reopen it. Try again.")
+    if (!problem) await useAppraisalTodoStore().fetch()
+    return problem
+  }
+
   return {
     mine, current, loading, error, listLoading, listError,
-    fetchMine, fetchOne, refreshDraft, regenerate, saveNote, saveTag, addLink, removeLink, saveGoalValue, send,
+    fetchMine, fetchOne, refreshDraft, regenerate, saveNote, saveTag, addLink, removeLink, saveGoalValue, send, reopen,
   }
 })

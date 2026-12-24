@@ -112,6 +112,7 @@ export interface CheckInRead {
   edited_after_send_at: string | null
   late: boolean
   can_send: boolean
+  can_reopen: boolean
   /** Not sent yet and not the caller's: what the person wrote is left out. */
   content_hidden: boolean
 }

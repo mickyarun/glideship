@@ -43,6 +43,7 @@ from app.services.appraisals import audit, crypto
 from app.services.appraisals.access import reads_content
 from app.services.appraisals.cadence import CADENCE_MONTHS, slices
 from app.services.appraisals.check_in_lists import shown_status
+from app.services.appraisals.check_in_send import may_reopen
 from app.services.appraisals.context import Caller, CheckInContext, may_regenerate
 from app.services.appraisals.due_dates import is_late, may_change_after_send
 from app.services.appraisals.fact_view import board_ids, for_viewer
@@ -173,6 +174,7 @@ async def read_check_in(
         edited_after_send_at=check_in.edited_after_send_at,
         late=is_late(check_in.due_on, check_in.sent_at, today),
         can_send=ctx.is_open and is_self and check_in.sent_at is None,
+        can_reopen=may_reopen(ctx, today),
         content_hidden=not readable,
     )
 

@@ -117,6 +117,8 @@ class CheckInRead(BaseModel):
     late: bool = False
     # The person may send it now (theirs, open, not sent yet).
     can_send: bool = False
+    # A manager or HR may hand a sent one back to its writer.
+    can_reopen: bool = False
     # Not sent yet and not the caller's: what the person wrote is left out.
     content_hidden: bool = False
 

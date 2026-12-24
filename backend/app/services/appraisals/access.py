@@ -26,6 +26,8 @@ The rules, by who the caller is to the person:
 * HR (``appraisals:manage``): read everything once submitted, send back
   and share, except on their own manager's appraisal, where they are no
   more than anyone else.
+* reopening a sent check-in, so its writer can change and send it again:
+  any of their managers, or HR. Never the person.
 * anyone else: nothing. Callers answer "not found" so a record's
   existence isn't revealed.
 
@@ -92,6 +94,7 @@ class AppraisalAccess:
     view_calibration: bool = False
     send_back: bool = False
     share: bool = False
+    reopen_check_ins: bool = False
     # Still the primary manager, whether or not the record can change: the
     # growth conversation follows the reporting line past the cycle's close.
     is_primary_manager: bool = False
@@ -171,4 +174,5 @@ def access_for(perms: PermissionSet, relation: Relation, stage: Stage) -> Apprai
         send_back=hr and stage.editable and stage.manager_submitted and not stage.shared,
         share=hr and stage.editable and stage.manager_submitted and not stage.shared,
         is_primary_manager=primary,
+        reopen_check_ins=stage.editable,
     )

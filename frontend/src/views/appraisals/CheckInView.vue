@@ -43,10 +43,19 @@
         <CheckInNotesShown v-if="checkIn.feedback" :feedback="checkIn.feedback" />
         <footer v-if="editable" class="ci__foot">
           <span class="ci__saved">{{ SAVE_WORDS[state] }}<template v-if="checkIn.sent_at && checkIn.due_on"> · you can edit after sending until {{ longDate(checkIn.due_on) }}</template></span>
-          <v-btn v-if="checkIn.can_send" color="primary" :loading="sending" @click="send">Send to {{ manager }}</v-btn>
+          <v-btn v-if="checkIn.can_send" color="primary" :loading="sending" @click="confirming = true">Send to {{ manager }}</v-btn>
         </footer>
       </div>
+      <CheckInReopen :check-in="checkIn" />
     </template>
+    <AppConfirmDialog
+      v-model="confirming"
+      :title="`Send your ${month} check-in?`"
+      :body="`${manager} and HR will be able to read it.`"
+      action="Send"
+      :busy="sending"
+      @confirm="send"
+    />
   </AppPage>
 </template>
 
@@ -54,9 +63,11 @@
 import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import AppCallout from '@/components/common/AppCallout.vue'
+import AppConfirmDialog from '@/components/common/AppConfirmDialog.vue'
 import AppPage from '@/components/common/AppPage.vue'
 import AppraisalGuide from '@/components/appraisals/AppraisalGuide.vue'
 import CheckInGoalsStep from '@/components/appraisals/CheckInGoalsStep.vue'
+import CheckInReopen from '@/components/appraisals/CheckInReopen.vue'
 import CheckInNotesShown from '@/components/appraisals/CheckInNotesShown.vue'
 import CheckInTextStep from '@/components/appraisals/CheckInTextStep.vue'
 import CheckInWorkStep from '@/components/appraisals/CheckInWorkStep.vue'
@@ -81,6 +92,7 @@ const checkIn = computed(() => store.current)
 const { draft, state, problem, flush } = useCheckInDraft(checkIn)
 const dismissed = ref(false)
 const sending = ref(false)
+const confirming = ref(false)
 const previous = ref<Record<string, string>>({})
 
 // The store can still hold the last check-in opened while this one loads.
@@ -142,18 +154,25 @@ function saveValue(goalId: string, value: string): void {
 
 async function send(): Promise<void> {
   const c = checkIn.value
-  const failed = (await Promise.all(saving)).some(Boolean)
-  if (!c || failed || !(await flush())) return
+  if (!c || sending.value) return
+  // Busy from the first moment, so Cancel can't seem to stop a send under way.
   sending.value = true
-  problem.value = (await store.send(c.id)) ?? ''
-  sending.value = false
-  if (!problem.value) void todo.fetch()
+  try {
+    const failed = (await Promise.all(saving)).some(Boolean)
+    if (failed || !(await flush())) return
+    problem.value = (await store.send(c.id)) ?? ''
+    if (!problem.value) void todo.fetch()
+  } finally {
+    sending.value = false
+    confirming.value = false
+  }
 }
 
 watch(
   () => route.params.id,
   async id => {
     dismissed.value = false
+    confirming.value = false
     if (typeof id !== 'string') return
     await flush()
     await store.fetchOne(id)

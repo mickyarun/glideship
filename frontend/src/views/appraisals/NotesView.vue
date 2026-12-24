@@ -25,7 +25,10 @@
     <AppCallout v-if="message" variant="success">{{ message }}</AppCallout>
     <v-progress-linear v-if="store.loading && !item" indeterminate color="primary" />
     <div v-if="item" class="notes">
-      <NotesCheckInSummary v-if="checkIns.current" :check-in="checkIns.current" />
+      <div v-if="checkIns.current">
+        <NotesCheckInSummary :check-in="checkIns.current" />
+        <CheckInReopen :check-in="checkIns.current" @reopened="store.fetchOne(item.id)" />
+      </div>
       <p v-else-if="!checkIns.error" class="notes__muted">No check-in for this period.</p>
       <AppPanel title="Your notes" :note="item.content_hidden ? '' : 'About 5 minutes. Short is fine. These don\'t set a rating; they help them steer.'">
         <p v-if="item.content_hidden" class="notes__muted">Not sent yet. You'll read it once {{ item.manager_name || 'the manager' }} sends it.</p>
@@ -51,6 +54,7 @@ import AppCallout from '@/components/common/AppCallout.vue'
 import AppPage from '@/components/common/AppPage.vue'
 import AppPanel from '@/components/common/AppPanel.vue'
 import AppraisalGuide from '@/components/appraisals/AppraisalGuide.vue'
+import CheckInReopen from '@/components/appraisals/CheckInReopen.vue'
 import NotesCheckInSummary from '@/components/appraisals/NotesCheckInSummary.vue'
 import { SAVE_WORDS, useAutosave } from '@/composables/useAutosave'
 import { useCheckInsStore } from '@/stores/checkIns'

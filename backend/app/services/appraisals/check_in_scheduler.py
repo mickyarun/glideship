@@ -99,7 +99,10 @@ async def _person_pass(
             continue
         newer_opened = latest is not None and start < latest[0] and latest[0] in mine
         if should_close(cycle, check_in, newer_opened, tick.today):
-            await close_check_in(db, check_in, tick.now)
+            # Ask again on a locked, fresh row: it may just have been reopened.
+            await db.refresh(check_in, with_for_update=True)
+            if should_close(cycle, check_in, newer_opened, tick.today):
+                await close_check_in(db, check_in, tick.now)
         elif tick.now - check_in.facts_at >= REFRESH_EVERY:
             await refresh_check_in(db, check_in, profile, template, loose, tick.zone, tick.now)
 
