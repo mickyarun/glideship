@@ -177,8 +177,10 @@ def test_access_matrix(
     perms: PermissionSet, relation: Relation, stage: Stage, expected: dict[str, bool]
 ) -> None:
     primary = relation.is_primary_manager and bool(expected)
+    # Anyone who reads someone else's check-ins may reopen one, until locked.
+    reopens = bool(expected) and not relation.is_self and stage.editable
     assert access_for(perms, relation, stage) == AppraisalAccess(
-        **expected, is_primary_manager=primary
+        **expected, is_primary_manager=primary, reopen_check_ins=reopens
     )
 
 
